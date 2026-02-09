@@ -1,17 +1,14 @@
 package providers
 
 import (
-	"context"
 	"io"
 )
 
 type ProviderResult struct {
-	ContentType string
-	Filename    string
-	TempPath    string
-	Reader      io.ReadCloser
+	TempPath string
+	Reader   io.ReadCloser
 }
 
 type Provider interface {
-	Process(url string, proxyUrl string) (ProviderResult, context.CancelFunc, error)
+	Process(url string, proxyUrl string, onProgress func()) (ProviderResult, error)
 }
