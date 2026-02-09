@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"jad/providers"
 	"log"
 	"net/http"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"dokinar.ik/bieberite/providers"
 	_ "github.com/joho/godotenv/autoload"
 	tele "gopkg.in/telebot.v4"
 )
@@ -58,7 +58,7 @@ func (wc *ProgressReader) Read(p []byte) (n int, err error) {
 	return n, nil
 }
 
-func createMedia(reader *ProgressReader, caption string, path string) tele.Media {
+func createMedia(reader *ProgressReader, url string, path string) tele.Media {
 	var media tele.Media
 
 	filename := filepath.Base(path)
@@ -77,19 +77,19 @@ func createMedia(reader *ProgressReader, caption string, path string) tele.Media
 	if strings.HasPrefix(contentType, "image") {
 		media = &tele.Photo{
 			File:    tele.FromReader(reader),
-			Caption: caption,
+			Caption: url,
 		}
 	} else if strings.HasPrefix(contentType, "video") {
 		media = &tele.Video{
 			FileName: filename,
 			File:     tele.FromReader(reader),
-			Caption:  caption,
+			Caption:  url,
 		}
 	} else {
 		media = &tele.Document{
 			FileName: filename,
 			File:     tele.FromReader(reader),
-			Caption:  caption,
+			Caption:  url,
 		}
 	}
 

@@ -1,4 +1,4 @@
-module jad
+module dokinar.ik/bieberite
 
 go 1.25.6
 
