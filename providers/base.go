@@ -10,5 +10,11 @@ type ProviderResult struct {
 }
 
 type Provider interface {
-	Process(url string, proxyUrl string, onProgress func()) (ProviderResult, error)
+	Process(url string, proxyUrl string, fileType int, onProgress func()) (ProviderResult, error)
 }
+
+const (
+	FILE_AUDIO = iota + 1
+	FILE_VIDEO
+	FILE_OTHER
+)

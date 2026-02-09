@@ -19,7 +19,7 @@ func NewGalleryDlProvider(path string) GalleryDl {
 	}
 }
 
-func (gallerydl *GalleryDl) Process(rurl string, proxyUrl string, onProgress func()) (ProviderResult, error) {
+func (gallerydl *GalleryDl) Process(rurl string, proxyUrl string, _fileType int, onProgress func()) (ProviderResult, error) {
 	var result ProviderResult
 
 	tempDir, err := os.MkdirTemp("", "gallerydl-something-*")

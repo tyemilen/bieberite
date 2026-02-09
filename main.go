@@ -96,38 +96,29 @@ func createMedia(reader *ProgressReader, caption string, path string) tele.Media
 	return media
 }
 
-func processMessage(bot BotContext, requestedUrl *url.URL, c tele.Context, provider providers.Provider, proxy int, tries int) error {
-	requestedUrlStr := requestedUrl.String()
+func createOnProgressCb(bot *tele.Bot, message *tele.Message, statusStr string) func() {
+	lastUpdate := time.Now()
+	count := 0
 
-	message, err := bot.Client.Send(c.Sender(), "ˁ(⦿ᴥ⦿)ˀ")
-	if err != nil {
-		return err
-	}
+	return func() {
+		if time.Since(lastUpdate) > 2*time.Second {
+			bot.Edit(message, fmt.Sprintf("%s><((('>", strings.Repeat(statusStr, int(count))))
+			lastUpdate = time.Now()
+			count += 1
 
-	msgLastUpdate := time.Now()
-	spaceCounter := 0
-
-	result, err := provider.Process(requestedUrlStr, bot.Proxies[proxy], func() {
-		if time.Since(msgLastUpdate) > 2*time.Second {
-			bot.Client.Edit(message, fmt.Sprintf("%s><((('>", strings.Repeat("=", int(spaceCounter))))
-
-			msgLastUpdate = time.Now()
-			spaceCounter += 1
-
-			if spaceCounter >= 10 {
-				spaceCounter = 0
+			if count >= 10 {
+				count = 0
 			}
 		}
-	})
+	}
+}
+func processMessage(message *tele.Message, bot BotContext, requestedUrl *url.URL, provider providers.Provider, fileType int, proxy int) error {
+	requestedUrlStr := requestedUrl.String()
+
+	result, err := provider.Process(requestedUrlStr, bot.Proxies[proxy], fileType, createOnProgressCb(bot.Client, message, "="))
 	defer os.Remove(result.TempPath)
 
 	if err != nil {
-		tries += 1
-
-		if tries <= 1 {
-			return processMessage(bot, requestedUrl, c, &bot.Providers.GalleryDl, 0, tries)
-		}
-
 		return err
 	}
 
@@ -170,14 +161,14 @@ func main() {
 		Client: &teleClient,
 	}
 
-	b, err := tele.NewBot(pref)
+	bot, err := tele.NewBot(pref)
 	if err != nil {
 		log.Fatal(err)
 		return
 	}
 
 	botContext := BotContext{
-		Client:  b,
+		Client:  bot,
 		Proxies: []string{os.Getenv("PROXY_URL")},
 		Providers: ProvidersList{
 			Ytdlp:     providers.NewYtdlpProvider(os.Getenv("YTDLP_PATH")),
@@ -185,7 +176,7 @@ func main() {
 		},
 	}
 
-	b.Handle(tele.OnText, func(ctx tele.Context) error {
+	bot.Handle(tele.OnText, func(ctx tele.Context) error {
 		var (
 			text = ctx.Text()
 		)
@@ -196,7 +187,22 @@ func main() {
 			return err
 		}
 
-		err = processMessage(botContext, url, ctx, &botContext.Providers.Ytdlp, 0, 0)
+		message, err := bot.Send(ctx.Sender(), "ˁ(⦿ᴥ⦿)ˀ")
+		if err != nil {
+			return err
+		}
+
+		var provider providers.Provider
+		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(bot, message, "?"))
+
+		switch format {
+		case providers.FILE_AUDIO, providers.FILE_VIDEO:
+			provider = &botContext.Providers.Ytdlp
+		default:
+			provider = &botContext.Providers.GalleryDl
+		}
+
+		err = processMessage(message, botContext, url, provider, format, 0)
 		if err != nil {
 			log.Println(err)
 			ctx.Send("¯\\_(ツ)_/¯ ")
@@ -205,7 +211,7 @@ func main() {
 		return nil
 	})
 
-	b.Handle(tele.OnQuery, func(ctx tele.Context) error {
+	bot.Handle(tele.OnQuery, func(ctx tele.Context) error {
 		rawURL := ctx.Query().Text
 		if rawURL == "" {
 			return nil
@@ -229,5 +235,5 @@ func main() {
 	})
 
 	log.Println("Beep boop")
-	b.Start()
+	bot.Start()
 }

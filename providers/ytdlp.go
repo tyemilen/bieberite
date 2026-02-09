@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -20,7 +21,59 @@ func NewYtdlpProvider(path string) Ytdlp {
 	}
 }
 
-func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, onProgress func()) (ProviderResult, error) {
+func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func()) (int, error) {
+	var outputBuf bytes.Buffer
+	cmd := exec.Command(
+		ytdlp.Path,
+		"-F",
+		"--proxy", proxyUrl,
+		"--js-runtimes", "bun",
+		rurl,
+	)
+	cmd.Stdout = &outputBuf
+	cmd.Stderr = &outputBuf
+
+	if err := cmd.Start(); err != nil {
+		return FILE_OTHER, err
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+loop:
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				log.Println(outputBuf.String())
+				return FILE_OTHER, err
+			}
+			break loop
+		default:
+			onProgress()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+
+	outputBufStr := outputBuf.String()
+
+	audioMatch := strings.Contains(outputBufStr, "audio only")
+	videoMatch := strings.Contains(outputBufStr, "video only")
+
+	if audioMatch && !videoMatch {
+		return FILE_AUDIO, nil
+	}
+
+	if videoMatch {
+		return FILE_VIDEO, nil
+	}
+
+	return FILE_OTHER, nil
+}
+
+func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, fileType int, onProgress func()) (ProviderResult, error) {
 	var result ProviderResult
 
 	tempDir, err := os.MkdirTemp("", "ytdpl-video-*")
@@ -30,19 +83,39 @@ func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, onProgress func()) (Pr
 		return result, err
 	}
 	var outputBuf bytes.Buffer
-	cmd := exec.Command(
-		ytdlp.Path,
-		"-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/bestaudio",
-		"--audio-format", "mp3",
-		"--extract-audio",
-		"--keep-video",
-		"--merge-output-format", "mp4",
-		"--restrict-filenames",
-		"--proxy", proxyUrl,
-		"--js-runtimes", "bun",
-		"-o", fmt.Sprintf("%s/%%(title)s.%%(ext)s", tempDir),
-		rurl,
-	)
+
+	var cmd *exec.Cmd
+
+	switch fileType {
+	case FILE_VIDEO:
+		cmd = exec.Command(
+			ytdlp.Path,
+			"-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+			"--merge-output-format", "mp4",
+			"--recode-video", "mp4",
+			"--restrict-filenames",
+			"--proxy", proxyUrl,
+			"--js-runtimes", "bun",
+			"-o", fmt.Sprintf("%s/%%(title)s.%%(ext)s", tempDir),
+			rurl,
+		)
+	case FILE_AUDIO:
+		cmd = exec.Command(
+			ytdlp.Path,
+			"-f", "bestaudio/best",
+			"--extract-audio",
+			"--audio-format", "mp3",
+			"--audio-quality", "0",
+			"--restrict-filenames",
+			"--proxy", proxyUrl,
+			"--js-runtimes", "bun",
+			"-o", fmt.Sprintf("%s/%%(title)s.%%(ext)s", tempDir),
+			rurl,
+		)
+	default:
+		return result, errors.New("Unknown file type")
+	}
+
 	cmd.Stdout = &outputBuf
 	cmd.Stderr = &outputBuf
 	if err := cmd.Start(); err != nil {
