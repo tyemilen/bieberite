@@ -194,7 +194,7 @@ func main() {
 		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(editMessage, "?"))
 
 		switch format {
-		case providers.FILE_AUDIO, providers.FILE_VIDEO:
+		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
 		default:
 			provider = &botContext.Providers.GalleryDl
@@ -229,7 +229,7 @@ func main() {
 		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(editMessage, "?"))
 
 		switch format {
-		case providers.FILE_AUDIO, providers.FILE_VIDEO:
+		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
 		default:
 			provider = &botContext.Providers.GalleryDl

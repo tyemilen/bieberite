@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -55,6 +56,13 @@ func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func(
 		return FILE_VIDEO, nil
 	}
 
+	re := regexp.MustCompile(`mp4.*unknown.*unknown.*unknown`)
+	maybeGif := re.Match(outputBuf.Bytes())
+
+	if maybeGif {
+		return FILE_MAYBE_GIF, nil
+	}
+
 	return FILE_OTHER, nil
 }
 
@@ -96,14 +104,26 @@ func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, fileType int, onProgre
 			"-o", fmt.Sprintf("%s/%%(title)s.%%(ext)s", tempDir),
 			rurl,
 		)
+	case FILE_MAYBE_GIF:
+		cmd = exec.Command(
+			ytdlp.Path,
+			"-f", "bestvideo/best",
+			"--recode-video", "gif",
+			"--restrict-filenames",
+			"--proxy", proxyUrl,
+			"--js-runtimes", "bun",
+			"-o", fmt.Sprintf("%s/%%(title)s.%%(ext)s", tempDir),
+			rurl,
+		)
 	default:
 		return result, errors.New("Unknown file type")
 	}
-
 	if err := cmd.Start(); err != nil {
+		if fileType == FILE_MAYBE_GIF {
+			return ytdlp.Process(rurl, proxyUrl, FILE_VIDEO, onProgress)
+		}
 		return result, err
 	}
-
 	err = waitForCmd(cmd.Wait, 100*time.Millisecond, onProgress)
 
 	if err != nil {

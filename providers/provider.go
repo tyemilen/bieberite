@@ -17,6 +17,7 @@ type Provider interface {
 const (
 	FILE_AUDIO = iota + 1
 	FILE_VIDEO
+	FILE_MAYBE_GIF
 	FILE_OTHER
 )
 
