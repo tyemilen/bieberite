@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"jad/providers"
@@ -29,8 +30,7 @@ type BotContext struct {
 }
 
 type ProgressReader struct {
-	Client       *tele.Bot
-	Message      *tele.Message
+	EditMessage  func(content interface{})
 	SpaceCounter int
 	Reader       io.Reader
 	LastUpdate   time.Time
@@ -45,7 +45,7 @@ func (wc *ProgressReader) Read(p []byte) (n int, err error) {
 
 	if time.Since(wc.LastUpdate) > 2*time.Second {
 		text := fmt.Sprintf("%s><((('>", strings.Repeat("~", int(wc.SpaceCounter)))
-		_, _ = wc.Client.Edit(wc.Message, text)
+		wc.EditMessage(text)
 
 		wc.LastUpdate = time.Now()
 		wc.SpaceCounter += 1
@@ -96,13 +96,13 @@ func createMedia(reader *ProgressReader, caption string, path string) tele.Media
 	return media
 }
 
-func createOnProgressCb(bot *tele.Bot, message *tele.Message, statusStr string) func() {
+func createOnProgressCb(editMessage func(content interface{}), statusStr string) func() {
 	lastUpdate := time.Now()
 	count := 0
 
 	return func() {
 		if time.Since(lastUpdate) > 2*time.Second {
-			bot.Edit(message, fmt.Sprintf("%s><((('>", strings.Repeat(statusStr, int(count))))
+			editMessage(fmt.Sprintf("%s><((('>", strings.Repeat(statusStr, int(count))))
 			lastUpdate = time.Now()
 			count += 1
 
@@ -112,10 +112,10 @@ func createOnProgressCb(bot *tele.Bot, message *tele.Message, statusStr string) 
 		}
 	}
 }
-func processMessage(message *tele.Message, bot BotContext, requestedUrl *url.URL, provider providers.Provider, fileType int, proxy int) error {
+func processMessage(editMessage func(content interface{}), bot BotContext, requestedUrl *url.URL, provider providers.Provider, fileType int, proxy int) error {
 	requestedUrlStr := requestedUrl.String()
 
-	result, err := provider.Process(requestedUrlStr, bot.Proxies[proxy], fileType, createOnProgressCb(bot.Client, message, "="))
+	result, err := provider.Process(requestedUrlStr, bot.Proxies[proxy], fileType, createOnProgressCb(editMessage, "="))
 	defer os.Remove(result.TempPath)
 
 	if err != nil {
@@ -125,18 +125,13 @@ func processMessage(message *tele.Message, bot BotContext, requestedUrl *url.URL
 	file, _ := os.Open(result.TempPath)
 
 	reader := &ProgressReader{
-		Client:     bot.Client,
-		Message:    message,
-		Reader:     file,
-		LastUpdate: time.Now(),
+		EditMessage: editMessage,
+		Reader:      file,
+		LastUpdate:  time.Now(),
 	}
 	media := createMedia(reader, requestedUrlStr, result.TempPath)
 
-	_, err = bot.Client.Edit(message, media)
-
-	if err != nil {
-		return err
-	}
+	editMessage(media)
 
 	return nil
 }
@@ -192,8 +187,11 @@ func main() {
 			return err
 		}
 
+		editMessage := func(content interface{}) {
+			bot.Edit(message, content)
+		}
 		var provider providers.Provider
-		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(bot, message, "?"))
+		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(editMessage, "?"))
 
 		switch format {
 		case providers.FILE_AUDIO, providers.FILE_VIDEO:
@@ -202,13 +200,48 @@ func main() {
 			provider = &botContext.Providers.GalleryDl
 		}
 
-		err = processMessage(message, botContext, url, provider, format, 0)
+		err = processMessage(editMessage, botContext, url, provider, format, 0)
 		if err != nil {
 			log.Println(err)
-			ctx.Send("¯\\_(ツ)_/¯ ")
+			editMessage("¯\\_(ツ)_/¯ ")
 		}
 
-		return nil
+		return err
+	})
+
+	bot.Handle(tele.OnInlineResult, func(ctx tele.Context) error {
+		result := ctx.InlineResult()
+
+		if result.MessageID == "" {
+			return errors.New("how")
+		}
+		url, err := url.ParseRequestURI(result.Query)
+
+		if err != nil {
+			return err
+		}
+
+		editMessage := func(content interface{}) {
+			bot.Edit(result, content)
+		}
+
+		var provider providers.Provider
+		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(editMessage, "?"))
+
+		switch format {
+		case providers.FILE_AUDIO, providers.FILE_VIDEO:
+			provider = &botContext.Providers.Ytdlp
+		default:
+			provider = &botContext.Providers.GalleryDl
+		}
+
+		err = processMessage(editMessage, botContext, url, provider, format, 0)
+
+		if err != nil {
+			log.Println(err)
+			editMessage("¯\\_(ツ)_/¯ ")
+		}
+		return err
 	})
 
 	bot.Handle(tele.OnQuery, func(ctx tele.Context) error {
@@ -217,20 +250,28 @@ func main() {
 			return nil
 		}
 
-		article := &tele.ArticleResult{
-			ResultBase: tele.ResultBase{
-				ID: "1",
-			},
-			Title:       "Process URL",
-			Description: rawURL,
-			Text:        rawURL,
+		content := &tele.InputTextMessageContent{
+			Text: rawURL,
 		}
 
-		results := tele.Results{article}
+		article := &tele.ArticleResult{
+			Title:       "Process URL",
+			Description: rawURL,
+			ResultBase: tele.ResultBase{
+				ID: ctx.Query().ID,
+				ReplyMarkup: &tele.ReplyMarkup{
+					InlineKeyboard: [][]tele.InlineButton{
+						{{Text: "⏳", Data: "none"}},
+					},
+				},
+			},
+		}
+
+		article.SetContent(content)
 
 		return ctx.Answer(&tele.QueryResponse{
-			Results:   results,
-			CacheTime: 5,
+			Results:   tele.Results{article},
+			CacheTime: 0,
 		})
 	})
 
