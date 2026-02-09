@@ -3,7 +3,6 @@ package providers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"time"
@@ -41,23 +40,10 @@ func (gallerydl *GalleryDl) Process(rurl string, proxyUrl string, _fileType int,
 		return result, err
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- cmd.Wait()
-	}()
+	err = waitForCmd(cmd.Wait, 100*time.Millisecond, onProgress)
 
-loop:
-	for {
-		select {
-		case err := <-done:
-			if err != nil {
-				return result, err
-			}
-			break loop
-		default:
-			onProgress()
-			time.Sleep(100 * time.Millisecond)
-		}
+	if err != nil {
+		return result, err
 	}
 
 	files, err := os.ReadDir(tempDir)
@@ -71,6 +57,5 @@ loop:
 
 	result.TempPath = fmt.Sprintf("%s/%s", tempDir, files[0].Name())
 
-	log.Println(result.TempPath)
 	return result, nil
 }

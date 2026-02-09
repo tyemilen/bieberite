@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"strings"
@@ -37,24 +36,10 @@ func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func(
 		return FILE_OTHER, err
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- cmd.Wait()
-	}()
+	err := waitForCmd(cmd.Wait, 100*time.Millisecond, onProgress)
 
-loop:
-	for {
-		select {
-		case err := <-done:
-			if err != nil {
-				log.Println(outputBuf.String())
-				return FILE_OTHER, err
-			}
-			break loop
-		default:
-			onProgress()
-			time.Sleep(100 * time.Millisecond)
-		}
+	if err != nil {
+		return FILE_OTHER, err
 	}
 
 	outputBufStr := outputBuf.String()
@@ -82,7 +67,6 @@ func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, fileType int, onProgre
 	if err != nil {
 		return result, err
 	}
-	var outputBuf bytes.Buffer
 
 	var cmd *exec.Cmd
 
@@ -116,31 +100,14 @@ func (ytdlp *Ytdlp) Process(rurl string, proxyUrl string, fileType int, onProgre
 		return result, errors.New("Unknown file type")
 	}
 
-	cmd.Stdout = &outputBuf
-	cmd.Stderr = &outputBuf
 	if err := cmd.Start(); err != nil {
 		return result, err
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- cmd.Wait()
-	}()
+	err = waitForCmd(cmd.Wait, 100*time.Millisecond, onProgress)
 
-loop:
-	for {
-		select {
-		case err := <-done:
-			if err != nil {
-				log.Println("Command failed. Log output:")
-				log.Println(outputBuf.String())
-				return result, err
-			}
-			break loop
-		default:
-			onProgress()
-			time.Sleep(100 * time.Millisecond)
-		}
+	if err != nil {
+		return result, err
 	}
 
 	files, err := os.ReadDir(tempDir)

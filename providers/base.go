@@ -2,6 +2,7 @@ package providers
 
 import (
 	"io"
+	"time"
 )
 
 type ProviderResult struct {
@@ -18,3 +19,22 @@ const (
 	FILE_VIDEO
 	FILE_OTHER
 )
+
+func waitForCmd(wait func() error, interval time.Duration, onProgress func()) error {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- wait()
+	}()
+
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-ticker.C:
+			onProgress()
+		}
+	}
+}
