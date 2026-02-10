@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,9 +25,10 @@ type ProvidersList struct {
 }
 
 type BotContext struct {
-	Client    *tele.Bot
-	Proxies   []string
-	Providers ProvidersList
+	Client        *tele.Bot
+	PrivChannelId int64
+	Proxies       []string
+	Providers     ProvidersList
 }
 
 type ProgressReader struct {
@@ -58,7 +60,7 @@ func (wc *ProgressReader) Read(p []byte) (n int, err error) {
 	return n, nil
 }
 
-func createMedia(reader *ProgressReader, url string, path string) tele.Media {
+func createMedia(bot BotContext, reader *ProgressReader, url string, path string, useCached bool) (tele.Media, error) {
 	var media tele.Media
 
 	filename := filepath.Base(path)
@@ -74,26 +76,64 @@ func createMedia(reader *ProgressReader, url string, path string) tele.Media {
 		contentType = "image"
 	}
 
-	if strings.HasPrefix(contentType, "image") {
-		media = &tele.Photo{
-			File:    tele.FromReader(reader),
-			Caption: url,
+	if useCached {
+		var tempMedia tele.Media
+		if strings.HasPrefix(contentType, "image") {
+			tempMedia = &tele.Photo{
+				File: tele.FromReader(reader),
+			}
+			media = &tele.Photo{
+				Caption: url,
+			}
+		} else if strings.HasPrefix(contentType, "video") {
+			tempMedia = &tele.Video{
+				FileName: filename,
+				File:     tele.FromReader(reader),
+			}
+			media = &tele.Video{
+				FileName: filename,
+				Caption:  url,
+			}
+		} else {
+			tempMedia = &tele.Document{
+				FileName: filename,
+				File:     tele.FromReader(reader),
+			}
+			media = &tele.Document{
+				FileName: filename,
+				Caption:  url,
+			}
 		}
-	} else if strings.HasPrefix(contentType, "video") {
-		media = &tele.Video{
-			FileName: filename,
-			File:     tele.FromReader(reader),
-			Caption:  url,
+
+		sent, err := bot.Client.Send(tele.ChatID(bot.PrivChannelId), tempMedia)
+
+		if err != nil {
+			return media, err
 		}
+
+		media.MediaFile().FileID = sent.Media().MediaFile().FileID
 	} else {
-		media = &tele.Document{
-			FileName: filename,
-			File:     tele.FromReader(reader),
-			Caption:  url,
+		if strings.HasPrefix(contentType, "image") {
+			media = &tele.Photo{
+				File:    tele.FromReader(reader),
+				Caption: url,
+			}
+		} else if strings.HasPrefix(contentType, "video") {
+			media = &tele.Video{
+				FileName: filename,
+				File:     tele.FromReader(reader),
+				Caption:  url,
+			}
+		} else {
+			media = &tele.Document{
+				FileName: filename,
+				File:     tele.FromReader(reader),
+				Caption:  url,
+			}
 		}
 	}
 
-	return media
+	return media, nil
 }
 
 func createOnProgressCb(editMessage func(content interface{}), statusStr string) func() {
@@ -112,7 +152,8 @@ func createOnProgressCb(editMessage func(content interface{}), statusStr string)
 		}
 	}
 }
-func processMessage(editMessage func(content interface{}), bot BotContext, requestedUrl *url.URL, provider providers.Provider, fileType int, proxy int) error {
+
+func processMessage(editMessage func(content interface{}), bot BotContext, requestedUrl *url.URL, provider providers.Provider, fileType int, proxy int, useCached bool) error {
 	requestedUrlStr := requestedUrl.String()
 
 	result, err := provider.Process(requestedUrlStr, bot.Proxies[proxy], fileType, createOnProgressCb(editMessage, "="))
@@ -122,14 +163,22 @@ func processMessage(editMessage func(content interface{}), bot BotContext, reque
 		return err
 	}
 
-	file, _ := os.Open(result.TempPath)
+	file, err := os.Open(result.TempPath)
+
+	if err != nil {
+		return err
+	}
 
 	reader := &ProgressReader{
 		EditMessage: editMessage,
 		Reader:      file,
 		LastUpdate:  time.Now(),
 	}
-	media := createMedia(reader, requestedUrlStr, result.TempPath)
+	media, err := createMedia(bot, reader, requestedUrlStr, result.TempPath, useCached)
+
+	if err != nil {
+		return err
+	}
 
 	editMessage(media)
 
@@ -162,9 +211,17 @@ func main() {
 		return
 	}
 
+	channelId, err := strconv.ParseInt(os.Getenv("CHANNEL_ID"), 10, 64)
+
+	if err != nil {
+		log.Fatal(err)
+		return
+	}
+
 	botContext := BotContext{
-		Client:  bot,
-		Proxies: []string{os.Getenv("PROXY_URL")},
+		Client:        bot,
+		PrivChannelId: channelId,
+		Proxies:       []string{os.Getenv("PROXY_URL")},
 		Providers: ProvidersList{
 			Ytdlp:     providers.NewYtdlpProvider(os.Getenv("YTDLP_PATH")),
 			GalleryDl: providers.NewGalleryDlProvider(os.Getenv("GALLERYDL_PATH")),
@@ -190,6 +247,7 @@ func main() {
 		editMessage := func(content interface{}) {
 			bot.Edit(message, content)
 		}
+
 		var provider providers.Provider
 		format, _ := botContext.Providers.Ytdlp.GetFormatAuto(url.String(), botContext.Proxies[0], createOnProgressCb(editMessage, "?"))
 
@@ -200,7 +258,7 @@ func main() {
 			provider = &botContext.Providers.GalleryDl
 		}
 
-		err = processMessage(editMessage, botContext, url, provider, format, 0)
+		err = processMessage(editMessage, botContext, url, provider, format, 0, false)
 		if err != nil {
 			log.Println(err)
 			editMessage("¯\\_(ツ)_/¯ ")
@@ -235,11 +293,11 @@ func main() {
 			provider = &botContext.Providers.GalleryDl
 		}
 
-		err = processMessage(editMessage, botContext, url, provider, format, 0)
+		err = processMessage(editMessage, botContext, url, provider, format, 0, true)
 
 		if err != nil {
 			log.Println(err)
-			editMessage("¯\\_(ツ)_/¯ ")
+			editMessage("¯\\_(ツ)_/¯")
 		}
 		return err
 	})
@@ -255,7 +313,7 @@ func main() {
 		}
 
 		article := &tele.ArticleResult{
-			Title:       "Process URL",
+			Title:       "URL",
 			Description: rawURL,
 			ResultBase: tele.ResultBase{
 				ID: ctx.Query().ID,
