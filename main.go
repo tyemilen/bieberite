@@ -254,6 +254,9 @@ func main() {
 		switch format {
 		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
+		case providers.FILE_NONE:
+			editMessage("¯\\_(ツ)_/¯")
+			return nil
 		default:
 			provider = &botContext.Providers.GalleryDl
 		}
@@ -261,7 +264,7 @@ func main() {
 		err = processMessage(editMessage, botContext, url, provider, format, 0, false)
 		if err != nil {
 			log.Println(err)
-			editMessage("¯\\_(ツ)_/¯ ")
+			editMessage("¯\\_(ツ)_/¯")
 		}
 
 		return err
@@ -289,6 +292,9 @@ func main() {
 		switch format {
 		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
+		case providers.FILE_NONE:
+			editMessage("¯\\_(ツ)_/¯")
+			return nil
 		default:
 			provider = &botContext.Providers.GalleryDl
 		}

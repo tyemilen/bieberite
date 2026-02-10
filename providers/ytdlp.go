@@ -26,6 +26,9 @@ func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func(
 	cmd := exec.Command(
 		ytdlp.Path,
 		"-F",
+		"--playlist-items", "0",
+		"--no-playlist",
+		"--match-filter", "duration <= 600",
 		"--proxy", proxyUrl,
 		"--js-runtimes", "bun",
 		rurl,
@@ -44,6 +47,12 @@ func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func(
 	}
 
 	outputBufStr := outputBuf.String()
+
+	playlistMatch := strings.Contains(outputBufStr, "Downloading playlist")
+
+	if playlistMatch {
+		return FILE_NONE, nil
+	}
 
 	audioMatch := strings.Contains(outputBufStr, "audio only")
 	videoMatch := strings.Contains(outputBufStr, "video only")

@@ -19,6 +19,7 @@ const (
 	FILE_VIDEO
 	FILE_MAYBE_GIF
 	FILE_OTHER
+	FILE_NONE
 )
 
 func waitForCmd(wait func() error, interval time.Duration, onProgress func()) error {
