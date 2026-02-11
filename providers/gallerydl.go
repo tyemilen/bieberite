@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -28,7 +29,11 @@ func (gallerydl *GalleryDl) Process(rurl string, proxyUrl string, fileType int, 
 		return result, err
 	}
 
-	cmd := exec.Command(
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
+	defer cancel()
+
+	cmd := exec.CommandContext(
+		ctx,
 		gallerydl.Path,
 		"--proxy", proxyUrl,
 		"--range", "1-1",

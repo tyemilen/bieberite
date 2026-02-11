@@ -233,6 +233,10 @@ func main() {
 			text = ctx.Text()
 		)
 
+		if !strings.HasPrefix(text, "http") || !strings.HasPrefix(text, "https") {
+			return nil
+		}
+
 		url, err := url.ParseRequestURI(text)
 
 		if err != nil {

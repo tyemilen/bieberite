@@ -21,6 +21,7 @@ const (
 	FILE_OTHER
 	FILE_NONE
 )
+const MAX_FILE_SIZE = 100 * 1024 * 1024
 
 func waitForCmd(wait func() error, interval time.Duration, onProgress func()) error {
 	ticker := time.NewTicker(interval)
