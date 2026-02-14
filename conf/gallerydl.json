@@ -1,0 +1,23 @@
+{
+	"extractor": {
+		"pixiv": {
+			"ugoira": true,
+			"postprocessors": [
+				{
+					"name": "ugoira",
+					"extension": "gif",
+					"keep-files": false
+				}
+			]
+		},
+		"twitter": {
+			"postprocessors": [
+				{
+					"name": "exec",
+					"filter": "type == 'animated_gif' or bitrate == 0",
+					"command": "ffmpeg -i {} -vf \"fps=15,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse\" {}.gif && rm {}"
+				}
+			]
+		}
+	}
+}

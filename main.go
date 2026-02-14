@@ -196,6 +196,8 @@ func createHttpClient() http.Client {
 	return http.Client{Transport: tr}
 }
 
+const ERROR_MESSAGE = "¯\\_(ツ)_/¯"
+
 func main() {
 	teleClient := createHttpClient()
 
@@ -224,7 +226,7 @@ func main() {
 		Proxies:       []string{os.Getenv("PROXY_URL")},
 		Providers: ProvidersList{
 			Ytdlp:     providers.NewYtdlpProvider(os.Getenv("YTDLP_PATH")),
-			GalleryDl: providers.NewGalleryDlProvider(os.Getenv("GALLERYDL_PATH")),
+			GalleryDl: providers.NewGalleryDlProvider(os.Getenv("GALLERYDL_PATH"), os.Getenv("GALLERYDL_CONF_PATH")),
 		},
 	}
 
@@ -233,13 +235,15 @@ func main() {
 			text = ctx.Text()
 		)
 
-		if !strings.HasPrefix(text, "http") || !strings.HasPrefix(text, "https") {
+		if !strings.HasPrefix(text, "http") || !strings.HasPrefix(text, "https") || strings.Contains(text, "playlist?list=") {
+			ctx.Send(ERROR_MESSAGE)
 			return nil
 		}
 
 		url, err := url.ParseRequestURI(text)
 
 		if err != nil {
+			ctx.Send(ERROR_MESSAGE)
 			return err
 		}
 
@@ -259,7 +263,7 @@ func main() {
 		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
 		case providers.FILE_NONE:
-			editMessage("¯\\_(ツ)_/¯")
+			editMessage(ERROR_MESSAGE)
 			return nil
 		default:
 			provider = &botContext.Providers.GalleryDl
@@ -268,7 +272,7 @@ func main() {
 		err = processMessage(editMessage, botContext, url, provider, format, 0, false)
 		if err != nil {
 			log.Println(err)
-			editMessage("¯\\_(ツ)_/¯")
+			editMessage(ERROR_MESSAGE)
 		}
 
 		return err
@@ -297,7 +301,7 @@ func main() {
 		case providers.FILE_AUDIO, providers.FILE_VIDEO, providers.FILE_MAYBE_GIF:
 			provider = &botContext.Providers.Ytdlp
 		case providers.FILE_NONE:
-			editMessage("¯\\_(ツ)_/¯")
+			editMessage(ERROR_MESSAGE)
 			return nil
 		default:
 			provider = &botContext.Providers.GalleryDl
@@ -307,7 +311,7 @@ func main() {
 
 		if err != nil {
 			log.Println(err)
-			editMessage("¯\\_(ツ)_/¯")
+			editMessage(ERROR_MESSAGE)
 		}
 		return err
 	})

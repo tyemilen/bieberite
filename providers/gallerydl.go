@@ -10,12 +10,14 @@ import (
 )
 
 type GalleryDl struct {
-	Path string
+	Path     string
+	ConfPath string
 }
 
-func NewGalleryDlProvider(path string) GalleryDl {
+func NewGalleryDlProvider(path string, conf string) GalleryDl {
 	return GalleryDl{
-		Path: path,
+		Path:     path,
+		ConfPath: conf,
 	}
 }
 
@@ -36,6 +38,7 @@ func (gallerydl *GalleryDl) Process(rurl string, proxyUrl string, fileType int, 
 		ctx,
 		gallerydl.Path,
 		"--proxy", proxyUrl,
+		"-c", gallerydl.ConfPath,
 		"--filesize-max", "100M",
 		"--range", "1-1",
 		"-o", fmt.Sprintf("base-directory=%s", tempDir),

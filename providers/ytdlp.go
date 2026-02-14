@@ -108,11 +108,10 @@ func (ytdlp *Ytdlp) GetFormatAuto(rurl string, proxyUrl string, onProgress func(
 	}
 
 	outputBufStr := outputBuf.String()
-
 	playlistMatch := strings.Contains(outputBufStr, "Downloading playlist")
 
 	if playlistMatch {
-		return FILE_NONE, nil
+		return FILE_OTHER, nil // gallery dl doesnt support audio/video playlists anyways, so whatever
 	}
 
 	audioMatch := strings.Contains(outputBufStr, "audio only")
